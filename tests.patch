@@ -41,9 +41,9 @@ diff --git a/tests/bulkdata/jsonld_import_tests.py b/tests/bulkdata/jsonld_impor
 +            },
 +        )
 +        second_resource.tilemodel_set.add(tile, bulk=False)
-+        second_jsonld = Client().get(
-+            reverse("resources", args=[second_resource_id])
-+        ).content
++        second_jsonld = (
++            Client().get(reverse("resources", args=[second_resource_id])).content
++        )
 +        default_storage.save(
 +            Path(settings.UPLOADED_FILES_DIR)
 +            / "testzip"

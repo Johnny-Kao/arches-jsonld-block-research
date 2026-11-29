@@ -56,7 +56,7 @@ jobs:
           python manage.py check
       - name: Check project formatting
         working-directory: upstream
-        run: black --check arches/app/etl_modules/jsonld_importer.py tests/bulkdata/jsonld_import_tests.py
+        run: black --check --diff arches/app/etl_modules/jsonld_importer.py tests/bulkdata/jsonld_import_tests.py
       - name: Existing single-file control
         working-directory: upstream
         run: python manage.py test tests.bulkdata.jsonld_import_tests.JSONLDImportTests.test_write --settings=tests.test_settings --noinput
