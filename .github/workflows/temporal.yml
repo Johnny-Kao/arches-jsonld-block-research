@@ -1,0 +1,70 @@
+name: Temporal correctness research
+on:
+  push:
+    branches: [research/temporal-correctness]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, AR-01, AR-02, AR-15]
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_PASSWORD: postgis
+          POSTGRES_DB: arches
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: archesproject/arches
+          ref: c238d2cb6f219520a703068f0d91bdc898a96297
+          path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev libpq-dev libgdal-dev libxslt-dev
+      - uses: ankane/setup-elasticsearch@v1
+        with:
+          elasticsearch-version: 9
+      - name: Apply single variant
+        working-directory: upstream
+        run: |
+          test "$(git rev-parse HEAD)" = c238d2cb6f219520a703068f0d91bdc898a96297
+          python ../temporal/apply_candidate.py "$VARIANT"
+          git diff --check
+          git diff --stat
+          git diff
+      - name: Vue runtime date controls
+        working-directory: upstream
+        run: |
+          TZ=UTC node ../temporal/probe_vue.cjs
+          TZ=America/Los_Angeles node ../temporal/probe_vue.cjs
+          TZ=Asia/Tokyo node ../temporal/probe_vue.cjs
+      - name: Install project dependencies
+        working-directory: upstream
+        run: |
+          python -m pip install --upgrade pip
+          pip install . --group dev
+          python manage.py check
+      - name: Existing date and EDTF controls
+        working-directory: upstream
+        run: python manage.py test tests.utils.date_utils_tests tests.utils.datatypes.date_datatype_tests tests.utils.datatypes.edtf_datatype_tests --settings=tests.test_settings --noinput
+      - name: Native temporal probes and Elasticsearch differential
+        working-directory: upstream
+        run: python manage.py shell --settings=tests.test_settings -c "exec(compile(open('../temporal/probe.py').read(), '../temporal/probe.py', 'exec'))"
