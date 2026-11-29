@@ -1,0 +1,89 @@
+name: JSON-LD block regression
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_PASSWORD: postgis
+          POSTGRES_DB: arches
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: archesproject/arches
+          ref: c238d2cb6f219520a703068f0d91bdc898a96297
+          path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev libpq-dev libgdal-dev libxslt-dev
+      - uses: ankane/setup-elasticsearch@v1
+        with:
+          elasticsearch-version: 9
+      - name: Apply patches
+        working-directory: upstream
+        run: |
+          test "$(git rev-parse HEAD)" = c238d2cb6f219520a703068f0d91bdc898a96297
+          git apply --check ../fix.patch
+          if [ "$VARIANT" = candidate ]; then git apply ../fix.patch; fi
+          git apply --check ../tests.patch
+          git apply ../tests.patch
+          git diff --check
+      - name: Install project dependencies
+        working-directory: upstream
+        run: |
+          python -m pip install --upgrade pip
+          pip install . --group dev
+          python manage.py check
+      - name: Check project formatting
+        working-directory: upstream
+        run: black --check arches/app/etl_modules/jsonld_importer.py tests/bulkdata/jsonld_import_tests.py
+      - name: Existing single-file control
+        working-directory: upstream
+        run: python manage.py test tests.bulkdata.jsonld_import_tests.JSONLDImportTests.test_write --settings=tests.test_settings --noinput
+      - name: Regression tests
+        working-directory: upstream
+        shell: bash
+        run: |
+          check_regression() {
+            local test="$1"
+            local message="$2"
+            local log
+            log="$(mktemp)"
+            if [ "$VARIANT" = candidate ]; then
+              python manage.py test "tests.bulkdata.jsonld_import_tests.$test" --settings=tests.test_settings --noinput
+            else
+              if python manage.py test "tests.bulkdata.jsonld_import_tests.$test" --settings=tests.test_settings --noinput > "$log" 2>&1; then
+                cat "$log"
+                echo "Unexpected baseline pass: $test"
+                return 1
+              fi
+              cat "$log"
+              grep -F "FAIL: ${test##*.}" "$log"
+              grep -F "$message" "$log" | grep -F "AssertionError:"
+              grep -F "FAILED (failures=1)" "$log"
+              echo "Expected baseline failure confirmed: $test"
+            fi
+          }
+          check_regression JSONLDStageFilesTests.test_stage_files_loads_each_block_once "Each graph and block must be loaded once"
+          check_regression JSONLDStageFilesTests.test_stage_files_reports_failed_block_once "A failed block must be reported once"
+          check_regression JSONLDImportTests.test_write_multiple_files_in_same_block "Each file must create exactly one resource and one tile edit log"
