@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, AR-01, AR-02, AR-15]
+        variant: [baseline, AR-01, AR-02, AR-04, AR-12, AR-13, AR-15, AR-16, AR-18, AR-19]
     services:
       postgres:
         image: postgis/postgis:18-3.6
@@ -46,7 +46,7 @@ jobs:
         working-directory: upstream
         run: |
           test "$(git rev-parse HEAD)" = c238d2cb6f219520a703068f0d91bdc898a96297
-          python ../temporal/apply_candidate.py "$VARIANT"
+          python ../temporal/apply_wave2.py "$VARIANT"
           git diff --check
           git diff --stat
           git diff
@@ -62,9 +62,35 @@ jobs:
           python -m pip install --upgrade pip
           pip install . --group dev
           python manage.py check
+      - name: Format changed Python source and candidate regression module
+        working-directory: upstream
+        shell: bash
+        run: |
+          git diff --name-only -- '*.py' | xargs -r black
+          git diff --name-only -- '*.py' | xargs -r black --check
+          cp ../temporal/temporal_regression_tests.py tests/utils/datatypes/temporal_regression_tests.py
+          black tests/utils/datatypes/temporal_regression_tests.py
+          black --check tests/utils/datatypes/temporal_regression_tests.py
+          git diff --check
+      - name: Project-style regression test
+        if: matrix.variant != 'baseline' && matrix.variant != 'AR-15'
+        working-directory: upstream
+        shell: bash
+        run: |
+          case "$VARIANT" in
+            AR-01) test=test_ar01_uncertain_day_retains_range ;;
+            AR-02) test=test_ar02_day_padding_crosses_february ;;
+            AR-04) test=test_ar04_configured_uncertainty_multiplier ;;
+            AR-12) test=test_ar12_selected_node_filters_ranges ;;
+            AR-13) test=test_ar13_negative_exponential_year_precision ;;
+            AR-16) test=test_ar16_unknown_endpoint_is_not_numeric ;;
+            AR-18) test=test_ar18_partial_date_rdf_types ;;
+            AR-19) test=test_ar19_empty_date_transform ;;
+          esac
+          python manage.py test "tests.utils.datatypes.temporal_regression_tests.TemporalRegressionTests.$test" --settings=tests.test_settings --noinput
       - name: Existing date and EDTF controls
         working-directory: upstream
         run: python manage.py test tests.utils.date_utils_tests tests.utils.datatypes.date_datatype_tests tests.utils.datatypes.edtf_datatype_tests --settings=tests.test_settings --noinput
       - name: Native temporal probes and Elasticsearch differential
         working-directory: upstream
-        run: python manage.py shell --settings=tests.test_settings -c "exec(compile(open('../temporal/probe.py').read(), '../temporal/probe.py', 'exec'))"
+        run: python manage.py shell --settings=tests.test_settings -c "exec(compile(open('../temporal/probe_wave2.py').read(), '../temporal/probe_wave2.py', 'exec'))"
