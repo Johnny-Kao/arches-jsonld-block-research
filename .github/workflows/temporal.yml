@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, AR-01, AR-02, AR-04, AR-12, AR-13, AR-15, AR-16, AR-18, AR-19]
+        variant: [AR-18, combined]
     services:
       postgres:
         image: postgis/postgis:18-3.6
@@ -46,7 +46,7 @@ jobs:
         working-directory: upstream
         run: |
           test "$(git rev-parse HEAD)" = c238d2cb6f219520a703068f0d91bdc898a96297
-          python ../temporal/apply_wave2.py "$VARIANT"
+          if [ "$VARIANT" = combined ]; then python ../temporal/apply_combined.py; else python ../temporal/apply_wave2.py "$VARIANT"; fi
           git diff --check
           git diff --stat
           git diff
@@ -78,6 +78,7 @@ jobs:
         shell: bash
         run: |
           case "$VARIANT" in
+            combined) python manage.py test tests.utils.datatypes.temporal_regression_tests --settings=tests.test_settings --noinput; exit ;;
             AR-01) test=test_ar01_uncertain_day_retains_range ;;
             AR-02) test=test_ar02_day_padding_crosses_february ;;
             AR-04) test=test_ar04_configured_uncertainty_multiplier ;;
@@ -88,6 +89,12 @@ jobs:
             AR-19) test=test_ar19_empty_date_transform ;;
           esac
           python manage.py test "tests.utils.datatypes.temporal_regression_tests.TemporalRegressionTests.$test" --settings=tests.test_settings --noinput
+      - name: JSON-LD reader round-trip
+        working-directory: upstream
+        run: |
+          cat ../temporal/rdf_roundtrip_test.txt >> tests/importer/jsonld_import_tests.py
+          black tests/importer/jsonld_import_tests.py
+          python manage.py test tests.importer.jsonld_import_tests.JsonLDImportTests.test_partial_date_jsonld_roundtrip --settings=tests.test_settings --noinput
       - name: Existing date and EDTF controls
         working-directory: upstream
         run: python manage.py test tests.utils.date_utils_tests tests.utils.datatypes.date_datatype_tests tests.utils.datatypes.edtf_datatype_tests --settings=tests.test_settings --noinput

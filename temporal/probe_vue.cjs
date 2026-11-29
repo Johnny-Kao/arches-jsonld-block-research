@@ -13,6 +13,6 @@ for (const input of ["0001-01-01", "0099-12-31", "0100-01-01", "1850-06-01", "20
   rows.push({input, expected, actual, pass: JSON.stringify(expected) === JSON.stringify(actual)});
 }
 console.log(JSON.stringify({id:"AR-15",tz:process.env.TZ,rows},null,2));
-const expectedPass = process.env.VARIANT === "AR-15";
+const expectedPass = ["AR-15", "combined"].includes(process.env.VARIANT);
 assert.equal(rows.every(x => x.pass), expectedPass);
 assert.ok(rows.slice(2).every(x => x.pass), "modern/100+ controls changed");

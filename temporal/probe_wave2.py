@@ -6,7 +6,7 @@ from pathlib import Path
 exec(compile(Path("../temporal/probe.py").read_text(), "../temporal/probe.py", "exec"))
 
 def expected_change(id, actual, expected):
-    assert (actual == expected) == (variant == id), (id, actual, expected, variant)
+    assert (actual == expected) == (variant in (id, "combined")), (id, actual, expected, variant)
 
 d = report["AR-04"]
 assert d["default_uncertain"] == [19840101, 19841231, 19830101, 19851231]
@@ -33,7 +33,7 @@ expected_change("AR-13", d["y-17101e4p3"], [-1719999989899, -1709999998769, -171
 for i in (0, 1):
     d = report[f"AR-16-{i}"]
     expected_change("AR-16", d["http_status"], 201)
-    if variant == "AR-16":
+    if variant in ("AR-16", "combined"):
         assert len(d["document"]["dates"]) == 1
         assert len(d["document"]["date_ranges"][0]["date_range"]) == 1
         assert document(d["value"])[1]["value"] == d["value"]
@@ -45,10 +45,27 @@ assert report["AR-16-2"]["http_status"] == 201
 d = report["AR-18"]
 assert d[2]["ill_typed"] is False and d[3]["ill_typed"] is False
 expected_change("AR-18", [x["datatype"].split("#")[-1] for x in d[:2]], ["gYear","gYearMonth"])
-expected_change("AR-18", [x["ill_typed"] for x in d[:2]], [False,False])
+# RDFLib does not validate every XSD type; use libxml2's schema validator.
+from lxml import etree
+
+def schema_valid(row):
+    kind = row["datatype"].split("#")[-1]
+    schema = etree.XMLSchema(etree.XML(
+        f'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+        f'<xs:element name="value" type="xs:{kind}"/></xs:schema>'
+    ))
+    element = etree.Element("value")
+    element.text = row["lexical"]
+    return schema.validate(element)
+
+expected_change("AR-18", [schema_valid(x) for x in d[:2]], [True, True])
+assert all(schema_valid(x) for x in d[2:])
+if variant in ("AR-18", "combined"):
+    assert all(x["ill_typed"] is not True for x in d[:2])
+    assert [x["lexical"] for x in d[:2]] == ["1850", "1850-06"]
 
 expected_change("AR-19", report["AR-19"], None)
-if variant == "AR-19":
+if variant in ("AR-19", "combined"):
     assert DateDataType().transform_value_for_tile("", dateFormat="YYYY-MM-DD") is None
     assert DateDataType().transform_value_for_tile("1850", dateFormat="YYYY") == "1850"
 

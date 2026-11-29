@@ -52,7 +52,7 @@ cases = [
 rows = [{"value": value, "expected_upper": expected, "bounds": bounds(value)} for value, expected in cases]
 log("AR-02", rows)
 assert all(x["bounds"][3] == x["expected_upper"] for x in rows[2:]), "month/control regression"
-assert all(x["bounds"][3] == x["expected_upper"] for x in rows[:2]) == (variant == "AR-02"), "AR-02 red/green discrepancy"
+assert all(x["bounds"][3] == x["expected_upper"] for x in rows[:2]) == (variant in ("AR-02", "combined")), "AR-02 red/green discrepancy"
 
 diagnostic("AR-04", lambda: {
     "default_uncertain": bounds("1984?"),
@@ -119,7 +119,7 @@ try:
     eq = Bool()
     datatype.append_search_filters({"op":"eq","val":"2004-06-11"}, SimpleNamespace(pk=node), eq, None)
     log("AR-01", {"indexed":fuzzy,"tile_index":tile,"fuzzy_overlap_hits":hits,"exact_dsl":eq.dsl})
-    assert ("fuzzy" in hits) == (variant == "AR-01"), "AR-01 unexpected overlap result"
+    assert ("fuzzy" in hits) == (variant in ("AR-01", "combined")), "AR-01 unexpected overlap result"
     assert "exact" not in hits, "exact date must not be widened"
     assert tile["dates"][0]["date"] == 20040611, "nominal equality value must survive"
     assert search("2004-06-11","2004-06-11") == ["exact","fuzzy"], "exact-date control"

@@ -1,0 +1,34 @@
+
+    def test_partial_date_jsonld_roundtrip(self):
+        """Partial dates retain their lexical value and datatype through JSON-LD."""
+        import uuid
+        from types import SimpleNamespace
+        from rdflib import Literal, URIRef, XSD
+        from arches.app.datatypes.datatypes import DateDataType
+
+        graph_id = "5d38d494-4b27-11f1-9249-acde48001122"
+        node_id = "5d38db88-4b27-11f1-9249-acde48001122"
+        property_id = "http://www.cidoc-crm.org/cidoc-crm/P3_has_note"
+        root_type = "http://www.cidoc-crm.org/cidoc-crm/E41_Appellation"
+        for value, expected_type in (
+            ("1850", XSD.gYear),
+            ("1850-06", XSD.gYearMonth),
+            ("1850-06-01", XSD.date),
+        ):
+            with self.subTest(value=value):
+                resource_id = str(uuid.uuid4())
+                uri = URIRef(f"http://localhost:8000/resources/{resource_id}")
+                edge = SimpleNamespace(
+                    domainnode=SimpleNamespace(ontologyclass=root_type),
+                    ontologyproperty=property_id,
+                )
+                graph = DateDataType().to_rdf(
+                    {"range_tile_data": value, "d_uri": uri}, edge
+                )
+                literal = next(o for _, _, o in graph if isinstance(o, Literal))
+                self.assertEqual(literal.datatype, expected_type)
+                data = JSONDeserializer().deserialize(graph.serialize(format="json-ld"))
+                reader = JsonLdReader()
+                reader.read_resource(data, resourceid=resource_id, graphid=graph_id)
+                self.assertEqual(len(reader.resources), 1)
+                self.assertEqual(reader.resources[0].tiles[0].data[node_id], value)

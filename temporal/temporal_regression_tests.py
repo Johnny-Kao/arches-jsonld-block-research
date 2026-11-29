@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 from rdflib import Literal, URIRef, XSD
+from lxml import etree
 
 from arches.app.datatypes.datatypes import DateDataType, EDTFDataType
 from arches.app.search.components.time_filter import TimeFilter
@@ -109,7 +110,18 @@ class TemporalRegressionTests(SimpleTestCase):
                 )
                 literal = next(o for _, _, o in graph if isinstance(o, Literal))
                 self.assertEqual(literal.datatype, expected)
-                self.assertFalse(literal.ill_typed)
+                self.assertIsNot(literal.ill_typed, True)
+                self.assertEqual(str(literal), value)
+                kind = str(expected).split("#")[-1]
+                schema = etree.XMLSchema(
+                    etree.XML(
+                        f'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+                        f'<xs:element name="value" type="xs:{kind}"/></xs:schema>'
+                    )
+                )
+                element = etree.Element("value")
+                element.text = str(literal)
+                self.assertTrue(schema.validate(element))
 
     def test_ar19_empty_date_transform(self):
         datatype = DateDataType()
