@@ -79,7 +79,8 @@ jobs:
               fi
               cat "$log"
               grep -F "FAIL: ${test##*.}" "$log"
-              grep -F "$message" "$log" | grep -F "AssertionError:"
+              grep -F "AssertionError:" "$log"
+              grep -F "$message" "$log"
               grep -F "FAILED (failures=1)" "$log"
               echo "Expected baseline failure confirmed: $test"
             fi
