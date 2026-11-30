@@ -98,6 +98,8 @@ jobs:
       - name: Existing date and EDTF controls
         working-directory: upstream
         run: python manage.py test tests.utils.date_utils_tests tests.utils.datatypes.date_datatype_tests tests.utils.datatypes.edtf_datatype_tests --settings=tests.test_settings --noinput
+      - name: Install research-only schema validator
+        run: python -m pip install 'lxml>=5,<7'
       - name: Native temporal probes and Elasticsearch differential
         working-directory: upstream
         run: python manage.py shell --settings=tests.test_settings -c "exec(compile(open('../temporal/probe_wave2.py').read(), '../temporal/probe_wave2.py', 'exec'))"
