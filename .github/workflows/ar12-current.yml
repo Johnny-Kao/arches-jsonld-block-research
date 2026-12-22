@@ -1,0 +1,76 @@
+name: AR-12 latest native search regression
+on:
+  push:
+    branches: [research/ar12-current]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, AR-12]
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_PASSWORD: postgis
+          POSTGRES_DB: arches
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: archesproject/arches
+          ref: 5d09be57d38093274b35f463dba8518c79be3258
+          path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev libpq-dev libgdal-dev libxslt-dev
+      - uses: ankane/setup-elasticsearch@v1
+        with:
+          elasticsearch-version: 9
+      - name: Prepare exact baseline or isolated AR-12 candidate
+        working-directory: upstream
+        run: |
+          test "$(git rev-parse HEAD)" = 5d09be57d38093274b35f463dba8518c79be3258
+          if [ "$VARIANT" = AR-12 ]; then python ../temporal/apply_wave2.py AR-12; fi
+          git diff --check
+          git diff --stat
+          cp ../temporal/ar12_native_search_test.py tests/search/ar12_native_search_test.py
+      - name: Install project dependencies
+        working-directory: upstream
+        run: |
+          python -m pip install --upgrade pip
+          pip install . --group dev
+          python manage.py check
+      - name: Validate focused native regression (baseline must fail at named assertion)
+        working-directory: upstream
+        shell: bash
+        run: |
+          testname=tests.search.ar12_native_search_test.SelectedDateIntervalTests.test_selected_edtf_interval_search
+          if [ "$VARIANT" = baseline ]; then
+            set +e
+            python manage.py test "$testname" --settings=tests.test_settings --noinput > ar12-test.log 2>&1
+            status=$?
+            set -e
+            cat ar12-test.log
+            test "$status" -ne 0
+            grep -F 'AR12_SELECTED_INTERVAL_MISSING' ar12-test.log
+            grep -Fx 'FAILED (failures=1)' ar12-test.log
+          else
+            python manage.py test "$testname" --settings=tests.test_settings --noinput
+          fi
+      - name: Existing temporal search controls
+        working-directory: upstream
+        run: |
+          python manage.py test tests.views.search_tests.SearchTests --settings=tests.test_settings --noinput
